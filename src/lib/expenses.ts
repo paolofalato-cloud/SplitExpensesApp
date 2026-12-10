@@ -216,3 +216,20 @@ export async function deleteExpense(expenseId: string): Promise<boolean> {
 
   return true
 }
+
+export function getMonthKey(dateInput: string | Date = new Date()): string {
+  const d = typeof dateInput === 'string' ? new Date(dateInput) : dateInput
+  const year = d.getFullYear()
+  const month = String(d.getMonth() + 1).padStart(2, '0')
+  return `${year}-${month}`
+}
+
+export function formatMonthLabel(monthKey: string): string {
+  const [yearStr, monthStr] = monthKey.split('-')
+  const date = new Date(Number(yearStr), Number(monthStr) - 1, 1)
+  const formatted = date.toLocaleDateString('it-IT', {
+    month: 'long',
+    year: 'numeric',
+  })
+  return formatted.charAt(0).toUpperCase() + formatted.slice(1)
+}

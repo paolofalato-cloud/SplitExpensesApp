@@ -13,6 +13,7 @@ import { subscribeToPushNotifications, unsubscribeFromPushNotifications, checkPu
 // Import Saldi e Rimborsi
 import { calculateGroupBalances, simplifyDebts } from './lib/balances'
 import type { MemberBalance, SettlementTransaction } from './lib/balances'
+import { getMonthKey } from './lib/expenses'
 import SettleDebtModal from './components/SettleDebtModal'
 
 import Auth from './components/Auth'
@@ -27,6 +28,7 @@ import ExpensesTab from './components/expenses/ExpensesTab'
 import BalancesTab from './components/balances/BalancesTab'
 import MembersTab from './components/members/MembersTab'
 import SettingsTab from './components/settings/SettingsTab'
+
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null)
@@ -52,6 +54,7 @@ export default function App() {
 
   // Stati Filtro e Ricerca Spese
   const [searchQuery, setSearchQuery] = useState('')
+  const [selectedMonthFilter, setSelectedMonthFilter] = useState<string>(() => getMonthKey())
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState('all')
   const [selectedPayerFilter, setSelectedPayerFilter] = useState('all')
 
@@ -108,6 +111,7 @@ export default function App() {
       loadMembers(activeGroup.id)
       setEditGroupName(activeGroup.name)
       setEditGroupCurrency(activeGroup.currency)
+      setSelectedMonthFilter(getMonthKey())
     }
   }, [activeGroup])
 
@@ -348,6 +352,8 @@ export default function App() {
                 members={members}
                 searchQuery={searchQuery}
                 setSearchQuery={setSearchQuery}
+                selectedMonthFilter={selectedMonthFilter}
+                setSelectedMonthFilter={setSelectedMonthFilter}
                 selectedCategoryFilter={selectedCategoryFilter}
                 setSelectedCategoryFilter={setSelectedCategoryFilter}
                 selectedPayerFilter={selectedPayerFilter}         

@@ -1,5 +1,7 @@
+import { useMemo } from 'react'
 import type { User } from '@supabase/supabase-js'
 import type { Group, GroupMember } from '../../lib/groups'
+import { getMonthKey, formatMonthLabel } from '../../lib/expenses'
 import type { Expense } from '../../lib/expenses'
 import type { MemberBalance } from '../../lib/balances'
 import {
@@ -20,6 +22,8 @@ interface ExpensesTabProps {
   members: GroupMember[]
   searchQuery: string
   setSearchQuery: (query: string) => void
+  selectedMonthFilter: string
+  setSelectedMonthFilter: (month: string) => void
   selectedCategoryFilter: string
   setSelectedCategoryFilter: (category: string) => void
   selectedPayerFilter: string
@@ -38,6 +42,8 @@ export default function ExpensesTab({
   members,
   searchQuery,
   setSearchQuery,
+  selectedMonthFilter,
+  setSelectedMonthFilter,
   selectedCategoryFilter,
   setSelectedCategoryFilter,
   selectedPayerFilter,
@@ -47,15 +53,84 @@ export default function ExpensesTab({
   setIsExpenseDetailOpen,
   getCategoryEmoji,
 }: ExpensesTabProps) {
-  
-  const filteredExpenses = expenses.filter((exp) => {
-    const matchesSearch = exp.description.toLowerCase().includes(searchQuery.toLowerCase())
-    const matchesCategory = selectedCategoryFilter === 'all' || exp.category === selectedCategoryFilter
-    const matchesPayer = selectedPayerFilter === 'all' || exp.paid_by === selectedPayerFilter
-    return matchesSearch && matchesCategory && matchesPayer
-  })
+  const currentMonthKey = useMemo(() => getMonthKey(), [])
+
+  const availableMonths = useMemo(() => {
+    const keys = new Set<string>([currentMonthKey])
+    expenses.forEach((exp) => {
+      if (exp.created_at) {
+        keys.add(getMonthKey(exp.created_at))
+      }
+    })
+    return Array.from(keys).sort((a, b) => b.localeCompare(a))
+  }, [expenses, currentMonthKey])
+
+  const filteredExpenses = useMemo(() => {
+    return expenses.filter((exp) => {
+      const matchesMonth =
+        selectedMonthFilter === 'all' || getMonthKey(exp.created_at) === selectedMonthFilter
+      const matchesSearch = exp.description.toLowerCase().includes(searchQuery.toLowerCase())
+      const matchesCategory =
+        selectedCategoryFilter === 'all' || exp.category === selectedCategoryFilter
+      const matchesPayer = selectedPayerFilter === 'all' || exp.paid_by === selectedPayerFilter
+      return matchesMonth && matchesSearch && matchesCategory && matchesPayer
+    })
+  }, [expenses, selectedMonthFilter, searchQuery, selectedCategoryFilter, selectedPayerFilter])
+
+  const displayedTotal = useMemo(() => {
+    return filteredExpenses.reduce((sum, exp) => sum + Number(exp.amount), 0)
+  }, [filteredExpenses])
+
+  const totalLabel = useMemo(() => {
+    if (selectedMonthFilter === 'all') {
+      return 'Totale spese registrate nel gruppo'
+    }
+    if (selectedMonthFilter === currentMonthKey) {
+      return `Totale spese di ${formatMonthLabel(selectedMonthFilter)} (mese in corso)`
+    }
+    return `Totale spese di ${formatMonthLabel(selectedMonthFilter)}`
+  }, [selectedMonthFilter, currentMonthKey])
 
   const myBalance = balances.find((b) => b.userId === user.id)?.netBalance || 0
+
+  const renderExpenseCard = (exp: Expense) => {
+    const payerMember = members.find((m) => m.user_id === exp.paid_by)
+    const payerName = exp.paid_by === user.id ? 'Tu' : payerMember?.full_name || 'Un partecipante'
+
+    return (
+      <div
+        key={exp.id}
+        onClick={() => {
+          setSelectedExpense(exp)
+          setIsExpenseDetailOpen(true)
+        }}
+        className="flex items-center justify-between p-4 bg-slate-900/90 rounded-2xl border border-slate-800/80 hover:border-slate-700 transition cursor-pointer active:scale-[0.99]"
+      >
+        <div className="flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-slate-800/80 border border-slate-700 flex items-center justify-center text-xl shrink-0">
+            {getCategoryEmoji(exp.category)}
+          </div>
+          <div>
+            <p className="font-semibold text-sm text-slate-100">{exp.description}</p>
+            <p className="text-xs text-slate-400 font-medium mt-0.5">
+              Pagato da <span className="text-slate-200 font-semibold">{payerName}</span>
+            </p>
+            <p className="text-[10px] text-slate-500 mt-0.5">
+              {new Date(exp.created_at).toLocaleDateString('it-IT', {
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+              })}
+            </p>
+          </div>
+        </div>
+
+        <div className="text-right">
+          <p className="font-bold text-sm text-white">€ {Number(exp.amount).toFixed(2)}</p>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <>
@@ -68,15 +143,15 @@ export default function ExpensesTab({
             <Wallet size={14} className="text-emerald-400" /> Saldo in {activeGroup.name}
           </span>
           <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-            {expenses.length} Spese
+            {filteredExpenses.length} {filteredExpenses.length === 1 ? 'Spesa' : 'Spese'}
           </span>
         </div>
 
         <div className="mb-6">
           <p className="text-3xl font-extrabold text-white tracking-tight">
-            € {expenses.reduce((sum, exp) => sum + Number(exp.amount), 0).toFixed(2)}
+            € {displayedTotal.toFixed(2)}
           </p>
-          <p className="text-xs text-slate-400 mt-1">Totale spese registrate nel gruppo</p>
+          <p className="text-xs text-slate-400 mt-1">{totalLabel}</p>
         </div>
 
         <div className="grid grid-cols-2 gap-3 pt-4 border-t border-slate-800/80">
@@ -120,8 +195,8 @@ export default function ExpensesTab({
             <Plus size={15} /> Aggiungi
           </button>
         </div>
-                    
-        {/* BARRA DI RICERCA E FILTRI (CATEGORIA & PAGATORE) */}
+
+        {/* BARRA DI RICERCA E FILTRI (MESE/ANNO, CATEGORIA & PAGATORE) */}
         <div className="flex flex-col gap-2">
           <div className="relative w-full">
             <input
@@ -143,7 +218,23 @@ export default function ExpensesTab({
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <select
+              value={selectedMonthFilter}
+              onChange={(e) => setSelectedMonthFilter(e.target.value)}
+              aria-label="Filtra per mese e anno"
+              className="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-emerald-500 transition"
+            >
+              <option value="all">📅 Tutti i periodi</option>
+              {availableMonths.map((monthKey) => (
+                <option key={monthKey} value={monthKey}>
+                  {monthKey === currentMonthKey
+                    ? `🗓️ ${formatMonthLabel(monthKey)} (Attuale)`
+                    : `🗓️ ${formatMonthLabel(monthKey)}`}
+                </option>
+              ))}
+            </select>
+
             <select
               value={selectedCategoryFilter}
               onChange={(e) => setSelectedCategoryFilter(e.target.value)}
@@ -179,57 +270,18 @@ export default function ExpensesTab({
           </div>
         </div>
 
-        {/* LISTA SPESE SUDDIVISA PER PERIODO */}
+        {/* LISTA SPESE */}
         {filteredExpenses.length > 0 ? (() => {
-          const now = new Date()
-          const currentMonth = now.getMonth()
-          const currentYear = now.getFullYear()
-
-          const thisMonthList = filteredExpenses.filter((exp) => {
-            const d = new Date(exp.created_at)
-            return d.getMonth() === currentMonth && d.getFullYear() === currentYear
-          })
-
-          const olderList = filteredExpenses.filter((exp) => !thisMonthList.includes(exp))
-
-          const renderExpenseCard = (exp: Expense) => {
-            const payerMember = members.find((m) => m.user_id === exp.paid_by)
-            const payerName = exp.paid_by === user.id ? 'Tu' : payerMember?.full_name || 'Un partecipante'
-
-            return (
-              <div
-                key={exp.id}
-                onClick={() => {
-                  setSelectedExpense(exp)
-                  setIsExpenseDetailOpen(true)
-                }}
-                className="flex items-center justify-between p-4 bg-slate-900/90 rounded-2xl border border-slate-800/80 hover:border-slate-700 transition cursor-pointer active:scale-[0.99]"
-              >
-                <div className="flex items-center gap-3.5">
-                  <div className="w-11 h-11 rounded-2xl bg-slate-800/80 border border-slate-700 flex items-center justify-center text-xl shrink-0">
-                    {getCategoryEmoji(exp.category)}
-                  </div>
-                  <div>
-                    <p className="font-semibold text-sm text-slate-100">{exp.description}</p>
-                    <p className="text-xs text-slate-400 font-medium mt-0.5">
-                      Pagato da <span className="text-slate-200 font-semibold">{payerName}</span>
-                    </p>
-                    <p className="text-[10px] text-slate-500 mt-0.5">
-                      {new Date(exp.created_at).toLocaleDateString('it-IT', {
-                        day: 'numeric',
-                        month: 'short',
-                        year: 'numeric',
-                      })}
-                    </p>
-                  </div>
-                </div>
-                
-                <div className="text-right">
-                  <p className="font-bold text-sm text-white">€ {Number(exp.amount).toFixed(2)}</p>
-                </div>
-              </div>
-            )
+          if (selectedMonthFilter !== 'all') {
+            return <div className="space-y-2.5">{filteredExpenses.map(renderExpenseCard)}</div>
           }
+
+          const thisMonthList = filteredExpenses.filter(
+            (exp) => getMonthKey(exp.created_at) === currentMonthKey
+          )
+          const olderList = filteredExpenses.filter(
+            (exp) => getMonthKey(exp.created_at) !== currentMonthKey
+          )
 
           return (
             <div className="space-y-6">
