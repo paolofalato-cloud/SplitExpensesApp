@@ -12,7 +12,6 @@ import {
   X,
 } from 'lucide-react'
 
-
 interface ExpensesTabProps {
   activeGroup: Group
   user: User
