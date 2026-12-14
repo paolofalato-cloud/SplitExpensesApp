@@ -1,48 +1,52 @@
 // Listener per le notifiche Push in arrivo
 self.addEventListener('push', (event) => {
-  let data = {}
+  let payload = {}
 
-  try {
-    if (event.data) {
-      data = event.data.json()
+  if (event.data) {
+    try {
+      payload = event.data.json()
+    } catch {
+      payload = {
+        title: 'SplitExpenses 💸',
+        body: event.data.text() || 'Nuova attività nel gruppo.',
+      }
     }
-  } catch (e) {
-    console.error('Errore parsing JSON notifica push:', e)
-    data = { title: 'SplitExpenses', body: event.data ? event.data.text() : 'Nuova attività nel gruppo!' }
   }
 
-  const title = data.title || 'SplitExpenses 💸'
+  const title = payload.title || 'SplitExpenses 💸'
+  const icon = payload.icon || '/icon-192.png'
+
   const options = {
-    body: data.body || 'Nuova spesa o aggiornamento nel tuo gruppo.',
-    icon: '/pwa-192x192.png', // Sostituisci con il percorso della tua icona
-    badge: '/badge.png',        // Opzionale: icona monocromatica per la barra notifiche
-    data: data.url || '/',
-    vibrate: [100, 50, 100],
+    body: payload.body || 'Nuova spesa o aggiornamento nel tuo gruppo.',
+    icon,
+    badge: payload.badge || icon,
+    data: { url: payload.url || '/' },
   }
 
-  event.waitUntil(
-    self.registration.showNotification(title, options)
-  )
+  event.waitUntil(self.registration.showNotification(title, options))
 })
 
 // Listener per il click sulla notifica (apre l'app)
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
 
-  const targetUrl = event.notification.data || '/'
+  const rawData = event.notification.data
+  const targetPath = typeof rawData === 'string' ? rawData : rawData?.url || '/'
+  const targetUrl = new URL(targetPath, self.location.origin).href
 
   event.waitUntil(
-    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-      // Se l'app è già aperta in una scheda, portala in primo piano
-      for (const client of clientList) {
-        if (client.url.includes(self.location.origin) && 'focus' in client) {
-          return client.focus()
+    self.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then((clientList) => {
+        for (const client of clientList) {
+          if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+            return client.focus()
+          }
         }
-      }
-      // Altrimenti apri una nuova finestra/scheda
-      if (clients.openWindow) {
-        return clients.openWindow(targetUrl)
-      }
-    })
+        if (self.clients.openWindow) {
+          return self.clients.openWindow(targetUrl)
+        }
+        return undefined
+      })
   )
 })
