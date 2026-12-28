@@ -33,6 +33,7 @@ import SettingsTab from './components/settings/SettingsTab'
 export default function App() {
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
+  const [isLoadingData, setIsLoadingData] = useState(false)
   const [activeTab, setActiveTab] = useState('expenses')
 
   // Stati Gruppi
@@ -106,12 +107,23 @@ export default function App() {
 
   // Cambio gruppo attivo
   useEffect(() => {
-    if (activeGroup) {
-      loadExpenses(activeGroup.id)
-      loadMembers(activeGroup.id)
-      setEditGroupName(activeGroup.name)
-      setEditGroupCurrency(activeGroup.currency)
-      setSelectedMonthFilter(getMonthKey())
+    if (!activeGroup) return
+
+    let cancelled = false
+    setIsLoadingData(true)
+    loadExpenses(activeGroup.id)
+    loadMembers(activeGroup.id)
+    setEditGroupName(activeGroup.name)
+    setEditGroupCurrency(activeGroup.currency)
+    setSelectedMonthFilter(getMonthKey())
+
+    Promise.all([loadExpenses(activeGroup.id), loadMembers(activeGroup.id)]).finally(() => {
+      if (!cancelled) {
+        setIsLoadingData(false)
+      }
+    })
+    return () => {
+      cancelled = true
     }
   }, [activeGroup])
 
@@ -266,16 +278,36 @@ export default function App() {
     }
   }
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center">
-        <div className="w-8 h-8 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
+  const renderLoadingScreen = (label = 'Caricamento dati...') => (
+    <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center gap-4 px-4">
+      <div className="relative w-20 h-20 flex items-center justify-center">
+        <div className="absolute inset-0 rounded-full border-4 border-emerald-500/20 border-t-emerald-400 animate-spin" />
+        <img
+          src="/icon-192.png"
+          alt="Icona app"
+          onError={(e) => {
+            const target = e.currentTarget
+            if (target.dataset.fallbackApplied) return
+            target.dataset.fallbackApplied = '1'
+            target.src = '/pwa-192x192.png'
+          }}
+          className="w-12 h-12 rounded-2xl object-cover border border-slate-800 shadow-lg"
+        />
       </div>
-    )
+      <p className="text-xs font-medium tracking-wide text-slate-400">{label}</p>
+    </div>
+  )
+
+  if (loading) {
+    return renderLoadingScreen('Verifica sessione...')
   }
 
   if (!user) {
     return <Auth />
+  }
+
+  if (activeGroup && isLoadingData && expenses.length === 0 && members.length === 0) {
+    return renderLoadingScreen(`Caricamento ${activeGroup.name}...`)
   }
 
   return (
